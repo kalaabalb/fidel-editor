@@ -1,0 +1,9 @@
+{
+  "name": "fidel-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A layer-based editor for Ge'ez (Ethiopic) lettering: live-drawn art styles, concept logo effects, timeline, PNG/video export.",
+  "type": "module",
+  "scripts": { "build": "node scripts/build.mjs", "test": "node scripts/build.mjs && node scripts/check.mjs" },
+  "license": "MIT"
+}
