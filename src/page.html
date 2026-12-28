@@ -25,6 +25,7 @@
   .top select { flex: 0 0 auto; }
   select, input[type=text], input[type=number] { font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; min-width: 0; }
   .rail { grid-area: rail; background: var(--panel); border-right: 1px solid var(--line); padding: 8px 6px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+  .rail .rb[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
   .rail .rb { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 2px; font-size: 11px; line-height: 1.15; text-align: center; }
   .rail .rb b { display: block; font-size: 18px; font-family: var(--font-display); margin-bottom: 2px; }
   .stagewrap { grid-area: stage; position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 12px; background: #0a0b0f; overflow: hidden; }
@@ -90,7 +91,7 @@
     .tabs button { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); }
     .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 700; }
     .rail, .layers, .props, .tl { grid-area: dock; display: none; border: 0; }
-    body[data-tab="add"] .rail { display: grid; grid-template-columns: repeat(4, 1fr); align-content: start; }
+    body[data-tab="add"] .rail { display: grid; grid-template-columns: repeat(5, 1fr); align-content: start; }
     body[data-tab="layers"] .layers { display: block; }
     body[data-tab="edit"] .props { display: block; }
     body[data-tab="time"] .tl { display: flex; }
@@ -128,10 +129,11 @@
 <div class="tabs" id="tabs">
   <button data-tab="add">Add</button><button data-tab="layers">Layers</button><button data-tab="edit" aria-selected="true">Edit</button><button data-tab="time">Timeline</button>
 </div>
+<div class="xp" id="vx" hidden role="dialog" aria-modal="true" aria-label="Versions"></div>
 <div class="xp" id="xp" hidden role="dialog" aria-modal="true" aria-label="Export">
   <div class="xbox">
     <h2>Export</h2>
-    <div class="fld"><span>Format</span><select id="xfmt"><option value="png">PNG, current frame</option><option value="pngt">PNG, transparent background</option><option value="video">Video of the whole timeline</option><option value="json">Project file (open it again later)</option></select></div>
+    <div class="fld"><span>Format</span><select id="xfmt"><option value="png">PNG, current frame</option><option value="pngt">PNG, transparent background</option><option value="svg">SVG, vector (current frame)</option><option value="video">Video of the whole timeline</option><option value="json">Project file (open it again later)</option></select></div>
     <div class="fld" id="xsz"><span>Size</span><select id="xscale"><option value="0.5">Half</option><option value="1" selected>Full</option><option value="2">Double</option></select></div>
     <p class="hint" id="xhint"></p>
     <div class="row"><button class="tb pri" id="xdl">Download</button><button class="tb" id="xclose">Close</button><button class="tb" id="xopenfile">Open project…</button><input type="file" id="xfile" accept=".json,application/json" hidden></div>

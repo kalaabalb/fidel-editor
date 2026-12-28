@@ -27,7 +27,8 @@
   function paint() {
     if (!DOC || EXPORTING) return; var k = VIEW.k * VIEW.dpr;
     try { drawDoc(vg, k, TNOW, "v", lscView()); } catch (e) { if (window.console) console.error(e); }
-    var L = selL(); if (L && L.vis) drawSel(L, k); placeHead();
+    if (DRAW.cur) { vg.save(); vg.setTransform(k, 0, 0, k, 0, 0); vg.lineWidth = DRAW.w; vg.strokeStyle = DRAW.color; vg.lineCap = "round"; vg.lineJoin = "round"; tracePath(vg, DRAW.cur.pts); vg.stroke(); vg.restore(); }
+    var L = selL(); if (L && L.vis && !DRAW.on) drawSel(L, k); placeHead();
   }
   function corners(L) {
     var c = Math.cos(L.rot * Math.PI / 180), s = Math.sin(L.rot * Math.PI / 180), hw = L.w * L.sc / 2, hh = L.h * L.sc / 2;
@@ -48,6 +49,7 @@
   }
   var drag = null;
   vcv.addEventListener("pointerdown", function (ev) {
+    if (DRAW.on) { var q = toDoc(ev); DRAW.cur = { pts: [[q.x, q.y]] }; vcv.setPointerCapture(ev.pointerId); touch(); return; }
     if (PLAYING) return; var p = toDoc(ev), L = selL(), tol = 18 / VIEW.k;
     if (L && !L.lock) {
       var cs = corners(L), rh = rotHandle(L);
@@ -58,18 +60,21 @@
     SEL = "bg"; buildProps(); buildLayers(); buildTL(); touch();
   });
   vcv.addEventListener("pointermove", function (ev) {
+    if (DRAW.on && DRAW.cur) { var q = toDoc(ev), pts = DRAW.cur.pts, lp = pts[pts.length - 1]; if (DRAW.straight) { pts[1] = [q.x, q.y]; } else if (Math.hypot(q.x - lp[0], q.y - lp[1]) > 3) pts.push([q.x, q.y]); touch(); return; }
     if (!drag) return; var p = toDoc(ev), L = drag.L;
     if (drag.m === "mov") { L.x = Math.round(drag.x0 + p.x - drag.px); L.y = Math.round(drag.y0 + p.y - drag.py); }
     else if (drag.m === "scl") { L.sc = clamp(drag.s0 * Math.hypot(p.x - L.x, p.y - L.y) / Math.max(1, drag.d0), 0.1, 6); }
     else { var a = Math.atan2(p.y - L.y, p.x - L.x); L.rot = Math.round((drag.r0 + (a - drag.a0) * 180 / Math.PI) * 10) / 10; if (Math.abs(L.rot % 90) < 3 || Math.abs(L.rot % 90) > 87) L.rot = Math.round(L.rot / 90) * 90; }
     touch();
   });
-  function endDrag() { if (drag) { drag = null; commit(); buildProps(); } }
+  function endDraw() { if (DRAW.on && DRAW.cur) { var pts = DRAW.cur.pts; DRAW.cur = null; if (pts.length < 2) pts.push([pts[0][0] + 0.5, pts[0][1] + 0.5]); var L = mkPath(pts, DRAW.color, DRAW.w); DOC.layers.push(L); SEL = L.id; commit(); buildLayers(); buildTL(); touch(); } }
+  function endDrag() { endDraw(); if (drag) { drag = null; commit(); buildProps(); } }
   vcv.addEventListener("pointerup", endDrag); vcv.addEventListener("pointercancel", endDrag);
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   // ---- layers panel ----
-  var TYPE_LABEL = { styled: "Style", logo: "Logo", icon: "Icon" };
+  var TYPE_LABEL = { styled: "Style", logo: "Logo", icon: "Icon", path: "Draw" };
+  var DRAW = { on: false, w: 12, color: "#ffffff", straight: false, cur: null };
   function mkBtn(txt, title, fn, cls) { var b = document.createElement("button"); b.type = "button"; b.className = cls || "ib"; b.textContent = txt; if (title) { b.title = title; b.setAttribute("aria-label", title); } b.addEventListener("click", function (e) { e.stopPropagation(); fn(e); }); return b; }
   function buildLayers() {
     var el = $("layers"); el.textContent = ""; var h = document.createElement("p"); h.className = "ph"; h.textContent = "Layers"; el.appendChild(h);
@@ -95,10 +100,20 @@
   function addLayer(L) { DOC.layers.push(L); SEL = L.id; TNOW = Math.max(TNOW, 0); commit(); fullRefresh(); setTab("edit"); }
 
   // ---- add rail ----
+
+  function toggleDraw() {
+    DRAW.on = !DRAW.on; DRAW.cur = null; var b = $("drawbtn"); if (b) b.setAttribute("aria-pressed", DRAW.on ? "true" : "false"); vcv.style.cursor = DRAW.on ? "crosshair" : "";
+    if (DRAW.on) { PLAYING = false; updPlay(); pickerPanel("Draw", function (el) {
+      p2(el, "Drag on the canvas to draw. Each stroke becomes its own layer that draws itself on the timeline. Tap Draw again to stop.");
+      el.appendChild(fld("Brush size", inRange(function () { return DRAW.w; }, function (v) { DRAW.w = v; }, 2, 60, 1)));
+      el.appendChild(fld("Color", inColor(function () { return DRAW.color; }, function (v) { DRAW.color = v; })));
+      el.appendChild(fld("Straight line", inCheck(function () { return DRAW.straight; }, function (v) { DRAW.straight = v; })));
+    }); } else buildProps();
+  }
   function buildRail() {
     var r = $("rail"); r.textContent = "";
-    [["ሰ", "Styled text", openStylePicker], ["አ", "Logo text", function () { addLayer(mkLogo("selam")); }], ["★", "Icon", openIconPicker], ["▦", "Templates", openTemplates]].forEach(function (a) {
-      var b = document.createElement("button"); b.type = "button"; b.className = "rb"; b.innerHTML = "<b></b>" + a[1]; b.firstChild.textContent = a[0]; b.addEventListener("click", a[2]); r.appendChild(b);
+    [["ሰ", "Styled text", openStylePicker], ["አ", "Logo text", function () { addLayer(mkLogo("selam")); }], ["★", "Icon", openIconPicker], ["✎", "Draw", toggleDraw], ["▦", "Templates", openTemplates]].forEach(function (a) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "rb"; b.innerHTML = "<b></b>" + a[1]; b.firstChild.textContent = a[0]; if (a[1] === "Draw") { b.id = "drawbtn"; b.setAttribute("aria-pressed", DRAW.on ? "true" : "false"); } b.addEventListener("click", a[2]); r.appendChild(b);
     });
   }
   function pickerPanel(title, build) { SEL = SEL; var el = $("props"); el.textContent = ""; var h = document.createElement("p"); h.className = "ph"; h.textContent = title; el.appendChild(h); build(el); setTab("edit"); }
@@ -175,14 +190,48 @@
       el.appendChild(fld("Object on top of", letterChips(L, "perch"))); if (L.perch >= 0) { el.appendChild(fld("Object", iconSel(function () { return L.perchIcon; }, function (v) { L.perchIcon = v; }))); el.appendChild(fld("Object size", inRange(function () { return L.perchSize; }, function (v) { L.perchSize = v; }, 0.15, 1.2, 0.01))); el.appendChild(fld("Shift x", inRange(function () { return L.perchDx; }, function (v) { L.perchDx = v; }, -0.5, 0.5, 0.01))); el.appendChild(fld("Shift y", inRange(function () { return L.perchDy; }, function (v) { L.perchDy = v; }, -0.5, 0.5, 0.01))); }
       el.appendChild(fld("Icon color", inColor(function () { return L.iconColor || L.color; }, function (v) { L.iconColor = v; })));
       el.appendChild(fld("Slice", inCheck(function () { return L.slice; }, function (v) { L.slice = v; }))); if (L.slice) { el.appendChild(fld("Cut height", inRange(function () { return L.sliceY; }, function (v) { L.sliceY = v; }, 0.1, 0.9, 0.01))); el.appendChild(fld("Shift", inRange(function () { return L.sliceDx; }, function (v) { L.sliceDx = v; }, -0.4, 0.4, 0.01))); }
+      sub(el, "Shape and depth");
+      el.appendChild(fld("Curve", inRange(function () { return L.arc; }, function (v) { L.arc = v; }, -1, 1, 0.01)));
+      el.appendChild(fld("Wave", inRange(function () { return L.wave; }, function (v) { L.wave = v; }, 0, 1, 0.01)));
+      el.appendChild(fld("3D depth", inRange(function () { return L.ext; }, function (v) { L.ext = v; }, 0, 40, 1))); el.appendChild(fld("Depth color", inColor(function () { return L.extColor; }, function (v) { L.extColor = v; })));
+      sub(el, "Ideas"); ideasUI(el, L);
       sub(el, "Animation"); el.appendChild(fld("In", inSel(ANIMS_LOGO, function () { return L.anim; }, function (v) { L.anim = v; })));
       el.appendChild(fld("Speed (s)", inRange(function () { return L.adur; }, function (v) { L.adur = v; }, 0.3, 6, 0.1)));
+    } else if (L.type === "path") {
+      sub(el, "Stroke"); el.appendChild(fld("Color", inColor(function () { return L.color; }, function (v) { L.color = v; }))); el.appendChild(fld("Width", inRange(function () { return L.lw; }, function (v) { L.lw = v; }, 2, 80, 1)));
+      sub(el, "Animation"); el.appendChild(fld("In", inSel([["none", "None"], ["draw", "Draw on"], ["fade", "Fade in"]], function () { return L.anim; }, function (v) { L.anim = v; }))); el.appendChild(fld("Speed (s)", inRange(function () { return L.adur; }, function (v) { L.adur = v; }, 0.2, 8, 0.1)));
     } else {
       sub(el, "Icon"); el.appendChild(fld("Shape", iconSel(function () { return L.icon; }, function (v) { L.icon = v; L.name = ICONS[v].n; }))); el.appendChild(fld("Color", inColor(function () { return L.color; }, function (v) { L.color = v; })));
       el.appendChild(fld("Size", inRange(function () { return L.w; }, function (v) { L.w = L.h = Math.round(v); }, 40, 1200, 2)));
       sub(el, "Animation"); el.appendChild(fld("In", inSel(ANIMS_ICON, function () { return L.anim; }, function (v) { L.anim = v; }))); el.appendChild(fld("Speed (s)", inRange(function () { return L.adur; }, function (v) { L.adur = v; }, 0.2, 5, 0.1)));
     }
     commonProps(el, L);
+  }
+
+  // ---- ideas for a word, and A/B/C versions ----
+  var IDEAS = [["buna", "cup", "repl", 0, "Cup instead of the first letter"], ["bunna", "cup", "repl", 0, "Cup instead of the first letter"], ["fikir", "heart", "perch", 0, "Heart on top"], ["lib", "heart", "repl", 1, "Heart instead of the last letter"], ["tsehay", "sun", "perch", 1, "Sun rising over the word"], ["chereka", "moon", "perch", 1, "Moon on top"], ["bet", "house", "repl", 0, "House instead of the first letter"], ["eshat", "flame", "perch", 1, "Flame on top"], ["wuha", "drop", "repl", 1, "Water drop instead of a letter"], ["terara", "mountain", "repl", 1, "Mountain instead of a letter"], ["demena", "cloud", "perch", 1, "Cloud on top"], ["negus", "crown", "perch", 1, "Crown on top"], ["kokeb", "star", "perch", 0, "Star on top"], ["ayn", "eye", "repl", 0, "Eye instead of the first letter"], ["selam", "sun", "perch", 1, "Sun over the word of peace"], ["ityopia", "star", "perch", 2, "Star over the word"], ["gobez", "crown", "perch", 0, "Crown for the brave"], ["konjo", "heart", "perch", 2, "Heart on top"]];
+  function ideaFor(L) {
+    var fw = toFidel(L.word || ""), out = []; IDEAS.forEach(function (a) { if (toFidel(a[0]) === fw) out.push({ n: a[4], mode: a[2], icon: a[1], i: a[3] }); }); return out;
+  }
+  function clearFx(L) { L.fall = -1; L.repl = -1; L.carve = -1; L.perch = -1; L.slice = false; L.arc = 0; L.wave = 0; L.ext = 0; }
+  function applyIdea(L, a) { clearFx(L); var n = Array.from(toFidel(L.word)).length, i = Math.min(a.i, n - 1); if (a.mode === "repl") { L.repl = i; L.replIcon = a.icon; } else if (a.mode === "perch") { L.perch = i; L.perchIcon = a.icon; L.perchSize = 0.5; L.perchDx = 0; L.perchDy = 0; } else if (a.mode === "carve") { L.carve = i; L.carveIcon = a.icon; } else if (a.mode === "fall") L.fall = i; else if (a.mode === "wave") L.wave = 0.5; else if (a.mode === "arc") L.arc = 0.6; else if (a.mode === "slice") { L.slice = true; } touch(); commit(); buildProps(); }
+  function ideasUI(el, L) {
+    var list = ideaFor(L), n = Array.from(toFidel(L.word || "")).length; if (n < 2) { p2(el, "Type a word of two or more letters for ideas."); return; }
+    list.push({ n: "Letter falling", mode: "fall", i: Math.min(1, n - 1) }, { n: "Crown on top", mode: "perch", icon: "crown", i: 0 }, { n: "Heart carved in a letter", mode: "carve", icon: "heart", i: Math.min(1, n - 1) }, { n: "Wavy", mode: "wave", i: 0 }, { n: "Arched", mode: "arc", i: 0 }, { n: "Sliced", mode: "slice", i: 0 });
+    var wrap = document.createElement("div"); wrap.className = "chipr"; list.forEach(function (a, k) { var b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.fontFamily = "var(--font-ui)"; b.style.fontSize = "12px"; b.textContent = (k < list.length - 6 ? "★ " : "") + a.n; b.addEventListener("click", function () { applyIdea(L, a); }); wrap.appendChild(b); }); el.appendChild(wrap);
+    var r = document.createElement("div"); r.className = "row"; r.appendChild(mkBtn("Show 3 versions (A, B, C)", "Show three versions", function () { openVariants(L); }, "tb")); el.appendChild(r);
+  }
+  function openVariants(L) {
+    var n = Array.from(toFidel(L.word || "")).length, base = JSON.parse(JSON.stringify(L, function (k, v) { return k.charAt(0) === "_" ? undefined : v; })), ic = ["heart", "star", "leaf", "drop", "crown", "flame", "sun", "moon", "bolt", "eye", "paw", "cloud"], vs = [], j;
+    function pick(a) { return a[Math.floor(Math.random() * a.length)]; } function ri() { return Math.floor(Math.random() * n); }
+    for (j = 0; j < 3; j++) { var V = JSON.parse(JSON.stringify(base)); clearFx(V); var kind = [["repl", "perch", "carve"], ["fall", "slice", "wave"], ["arc", "perch", "repl"]][j]; var a = { mode: pick(kind), icon: pick(ic), i: ri() }; V.anim = "none"; if (a.mode === "fall") V.fall = a.i; else if (a.mode === "slice") V.slice = true; else if (a.mode === "wave") V.wave = 0.5; else if (a.mode === "arc") V.arc = 0.55; else if (a.mode === "repl") { V.repl = a.i; V.replIcon = a.icon; } else if (a.mode === "perch") { V.perch = a.i; V.perchIcon = a.icon; V.perchSize = 0.5; } else { V.carve = a.i; V.carveIcon = a.icon; V.carveSize = 0.5; } relayout(V); vs.push(V); }
+    var ov = $("vx"); ov.textContent = ""; var box = document.createElement("div"); box.className = "xbox"; var h = document.createElement("h2"); h.textContent = "Pick a version"; box.appendChild(h);
+    var grid = document.createElement("div"); grid.className = "grid"; grid.style.gridTemplateColumns = "repeat(3, minmax(0,1fr))";
+    vs.forEach(function (V, k) {
+      var c = mk(300, 200), g = c.getContext("2d"), s = Math.min(280 / V.w, 180 / V.h); g.fillStyle = "#2a2d3c"; g.fillRect(0, 0, 300, 200); g.setTransform(s, 0, 0, s, 150, 100); drawLogo(g, V, 99);
+      var b = document.createElement("button"); b.type = "button"; b.className = "gb"; c.style.width = "100%"; c.style.height = "auto"; b.appendChild(c); b.appendChild(document.createTextNode("ABC".charAt(k))); b.addEventListener("click", function () { var keep = L.anim, kd = L.adur; Object.keys(V).forEach(function (key) { if (["id", "x", "y", "start", "dur", "name", "anim", "adur"].indexOf(key) < 0) L[key] = V[key]; }); relayout(L); ov.hidden = true; touch(); commit(); buildProps(); }); grid.appendChild(b);
+    });
+    box.appendChild(grid); var row = document.createElement("div"); row.className = "row"; row.appendChild(mkBtn("Shuffle", "Shuffle", function () { openVariants(L); }, "tb")); row.appendChild(mkBtn("Close", "Close", function () { ov.hidden = true; }, "tb")); box.appendChild(row); ov.appendChild(box); ov.hidden = false;
   }
   function p2(el, t) { var p = document.createElement("p"); p.className = "hint"; p.textContent = t; el.appendChild(p); }
   function canvasProps(el) {
@@ -283,7 +332,93 @@
       (function tick(now) { var t = now - t0v; drawDoc(g, k, Math.min(DOC.dur, t / 1000), "x", Math.min(1, k)); xmsg("Recording… " + Math.max(0, Math.ceil((total - t) / 1000)) + "s left"); if (t < total) requestAnimationFrame(tick); else rec.stop(); })(t0v);
     });
   }
-  function syncExport() { var f = $("xfmt").value; $("xsz").hidden = f === "json"; $("xhint").textContent = f === "png" ? "The current frame (the playhead position) with the background." : f === "pngt" ? "The current frame without the background, for placing over other designs." : f === "video" ? "Records the whole timeline in real time as MP4 or WebM. Complex styles can look choppy if your device is slow; use Half size then." : "Saves everything so you can open it again later. Your work is also saved in this browser automatically."; }
+  // ---- SVG export: icons and drawings are real vector paths, letters are traced outlines ----
+  var OUT_CACHE = {};
+  function traceMask(d, w, h, eps) {
+    var W1 = w + 1, filled = function (x, y) { return x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 127; }, from = {}, x, y;
+    function add(ax, ay, bx, by) { var k = ay * W1 + ax; (from[k] || (from[k] = [])).push([bx, by, false]); }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (filled(x, y)) {
+      if (!filled(x, y - 1)) add(x, y, x + 1, y); if (!filled(x + 1, y)) add(x + 1, y, x + 1, y + 1);
+      if (!filled(x, y + 1)) add(x + 1, y + 1, x, y + 1); if (!filled(x - 1, y)) add(x, y + 1, x, y);
+    }
+    var loops = [], k;
+    for (k in from) { var list = from[k]; for (var li = 0; li < list.length; li++) { if (list[li][2]) continue; var sx = +k % W1, sy = Math.floor(+k / W1), pts = [[sx, sy]], e = list[li], cx = sx, cy = sy, guard = 0; e[2] = true; cx = e[0]; cy = e[1];
+      while (guard++ < 400000) { pts.push([cx, cy]); if (cx === sx && cy === sy) break; var nl = from[cy * W1 + cx], ne = null, j; if (!nl) break; for (j = 0; j < nl.length; j++) if (!nl[j][2]) { ne = nl[j]; break; } if (!ne) break; ne[2] = true; cx = ne[0]; cy = ne[1]; }
+      if (pts.length > 3) loops.push(pts); } }
+    return loops.map(function (p) { return rdp(p, eps); });
+  }
+  function rdp(p, eps) {
+    if (p.length < 5) return p; var out = [p[0]], i; // closed loop: split at the farthest point from the start
+    var far = 0, fd = -1; for (i = 1; i < p.length; i++) { var dd = Math.hypot(p[i][0] - p[0][0], p[i][1] - p[0][1]); if (dd > fd) { fd = dd; far = i; } }
+    function seg(a, b) { var keep = [], s = []; (function rec(lo, hi) { var m = -1, md = 0, A = p[lo], B = p[hi], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, q; for (q = lo + 1; q < hi; q++) { var dist = Math.abs(dy * (p[q][0] - A[0]) - dx * (p[q][1] - A[1])) / L; if (dist > md) { md = dist; m = q; } } if (md > eps && m > 0) { rec(lo, m); keep.push(p[m]); rec(m, hi); } })(a, b); return keep; }
+    var r = [p[0]].concat(seg(0, far), [p[far]], seg(far, p.length - 1)); return r;
+  }
+  function glyphOutline(ch, T, size) {
+    var key = [ch, T.fam, T.w, size].join("|"); if (OUT_CACHE[key]) return OUT_CACHE[key];
+    var K = Math.max(1, Math.min(5, 520 / size)), cw = Math.ceil(size * 2.2 * K), chh = Math.ceil(size * 1.9 * K), c = mk(cw, chh), g = c.getContext("2d");
+    g.font = (T.w || 800) + " " + (size * K) + "px " + (T.fam || FAM_SANS); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#000"; g.fillText(ch, cw / 2, chh / 2);
+    var loops = traceMask(g.getImageData(0, 0, cw, chh).data, cw, chh, 0.8), d = "";
+    loops.forEach(function (lp) { lp.forEach(function (q, i) { d += (i ? "L" : "M") + f1((q[0] - cw / 2) / K) + " " + f1((q[1] - chh / 2) / K); }); d += "Z"; });
+    return OUT_CACHE[key] = d;
+  }
+  function xe(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+  function svgLogo(L, tt, uid) {
+    var G = logoGlyphs(L), n = G.chars.length, p = L.anim === "none" ? 1 : clamp01(tt / Math.max(0.1, L.adur)), size = L.size, T = G.T, skew = T.skew || 0, sx = T.sx || 1, icol = L.iconColor || L.color, i, body = "", defs = "", q;
+    function ic(k, cx, cy, s, col, extra) { var o = ICONS[k] || ICONS.star; return '<g transform="translate(' + f1(cx - s / 2) + " " + f1(cy - s / 2) + ") scale(" + (s / 24).toFixed(4) + ')"' + (extra || "") + ' fill="' + col + '" stroke="' + (o.s ? col : "none") + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + o.d + '"' + (o.eo ? ' fill-rule="evenodd"' : "") + "/>" + (o.s ? '<path d="' + o.s + '" fill="none"/>' : "") + "</g>"; }
+    for (i = 0; i < n; i++) {
+      if (G.chars[i] === " ") continue; q = stag(p, i, n); var po = pose(L.anim, q, size), gp = glyphPlace(L, G, i); if (po.a <= 0 || po.s <= 0) continue;
+      var tr = "translate(" + f1(G.xs[i] + po.dx + gp.dx) + " " + f1(po.dy + gp.dy) + ") rotate(" + f1((po.r + gp.rot) * 180 / Math.PI) + ")", op = po.a < 1 ? ' opacity="' + po.a.toFixed(3) + '"' : "";
+      if (i === L.repl) { body += '<g transform="' + tr + '"' + op + ">" + ic(L.replIcon, 0, 0, size * 0.95 * po.s, icol) + "</g>"; continue; }
+      var d = glyphOutline(G.chars[i], T, size), mt = "scale(" + f1(po.s * sx) + " " + f1(po.s * L.stretch) + ")" + (skew ? " matrix(1 0 " + (-skew) + " 1 0 0)" : ""), g2 = "";
+      if (L.ext > 0 && !L.strokeOnly) for (var e = L.ext; e >= 1; e -= 2) g2 += '<path d="' + d + '" transform="translate(' + f1(e * 0.7) + " " + f1(e * 0.7) + ')" fill="' + L.extColor + '"/>';
+      if (L.strokeOnly) g2 += '<path d="' + d + '" fill="none" stroke="' + L.color + '" stroke-width="' + Math.max(2, L.outline || 5) + '" stroke-linejoin="round"/>';
+      else g2 += '<path d="' + d + '" fill="' + L.color + '"' + (L.outline > 0 ? ' stroke="' + L.outlineColor + '" stroke-width="' + L.outline * 2 + '" stroke-linejoin="round" paint-order="stroke"' : "") + "/>";
+      body += '<g transform="' + tr + " " + mt + '"' + op + ">" + g2 + "</g>";
+    }
+    for (i = 0; i < n; i++) if (i === L.perch) { q = stag(p, i, n); var po2 = pose(L.anim, q, size), s2 = size * L.perchSize; if (po2.a <= 0) break; var pp = glyphPlace(L, G, i);
+      body += '<g transform="translate(' + f1(G.xs[i] + pp.dx + po2.dx) + " " + f1(pp.dy + po2.dy) + ") rotate(" + f1(pp.rot * 180 / Math.PI) + ')"' + (po2.a < 1 ? ' opacity="' + po2.a.toFixed(3) + '"' : "") + ">" + ic(L.perchIcon, L.perchDx * size, -size * 0.4 - s2 * 0.42 + L.perchDy * size, s2 * Math.max(0.01, po2.s), icol) + "</g>"; }
+    var out;
+    if (L.carve >= 0 && L.carve < n && p >= 0.55) {
+      var cp = glyphPlace(L, G, L.carve), big = L.w + size * 2, bh = L.h + size * 2;
+      defs += '<mask id="cv' + uid + '" maskUnits="userSpaceOnUse" x="' + f1(-big / 2) + '" y="' + f1(-bh / 2) + '" width="' + f1(big) + '" height="' + f1(bh) + '"><rect x="' + f1(-big / 2) + '" y="' + f1(-bh / 2) + '" width="' + f1(big) + '" height="' + f1(bh) + '" fill="#fff"/><g transform="translate(' + f1(G.xs[L.carve] + cp.dx) + " " + f1(cp.dy) + ") rotate(" + f1(cp.rot * 180 / Math.PI) + ')">' + ic(L.carveIcon, 0, size * 0.02, size * L.carveSize, "#000") + "</g></mask>";
+      out = '<g mask="url(#cv' + uid + ')">' + body + "</g>";
+    } else out = "<g>" + body + "</g>";
+    if (L.slice) {
+      var cutY = (L.sliceY - 0.5) * size * 0.95, gap = size * 0.018, bw = L.w + size, bh2 = L.h + size, cid = "sl" + uid;
+      defs += '<clipPath id="' + cid + 'a"><rect x="' + f1(-bw / 2) + '" y="' + f1(cutY + gap) + '" width="' + f1(bw) + '" height="' + f1(bh2) + '"/></clipPath><clipPath id="' + cid + 'b"><rect x="' + f1(-bw / 2) + '" y="' + f1(-bh2) + '" width="' + f1(bw) + '" height="' + f1(bh2 + cutY - gap) + '"/></clipPath>';
+      out = '<g clip-path="url(#' + cid + 'a)">' + out + '</g><g transform="translate(' + f1(L.sliceDx * size) + ' 0)"><g clip-path="url(#' + cid + 'b)">' + out + "</g></g>";
+    }
+    return { defs: defs, body: out };
+  }
+  function svgBg() {
+    var B = DOC.bg, w = DOC.w, h = DOC.h, defs = "", body = ""; if (B.kind === "none") return { defs: "", body: "" };
+    if (B.kind === "solid") body = '<rect width="' + w + '" height="' + h + '" fill="' + B.c1 + '"/>';
+    else if (B.kind === "grad") { var a = B.ang * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), r = Math.abs(dx * w) / 2 + Math.abs(dy * h) / 2; defs = '<linearGradient id="bgg" gradientUnits="userSpaceOnUse" x1="' + f1(w / 2 - dx * r) + '" y1="' + f1(h / 2 - dy * r) + '" x2="' + f1(w / 2 + dx * r) + '" y2="' + f1(h / 2 + dy * r) + '"><stop offset="0" stop-color="' + B.c1 + '"/><stop offset="1" stop-color="' + B.c2 + '"/></linearGradient>'; body = '<rect width="' + w + '" height="' + h + '" fill="url(#bgg)"/>'; }
+    else if (B.kind === "radial") { defs = '<radialGradient id="bgg" gradientUnits="userSpaceOnUse" cx="' + w / 2 + '" cy="' + f1(h * 0.45) + '" fx="' + w / 2 + '" fy="' + f1(h * 0.45) + '" r="' + f1(Math.max(w, h) * 0.7) + '"><stop offset="0" stop-color="' + B.c1 + '"/><stop offset="1" stop-color="' + B.c2 + '"/></radialGradient>'; body = '<rect width="' + w + '" height="' + h + '" fill="url(#bgg)"/>'; }
+    else { body = '<rect width="' + w + '" height="' + h + '" fill="' + B.c1 + '"/>';
+      if (B.kind === "dots") { defs = '<pattern id="bgp" width="38" height="76" patternUnits="userSpaceOnUse"><circle cx="19" cy="19" r="2.6" fill="' + B.c2 + '"/><circle cx="0" cy="57" r="2.6" fill="' + B.c2 + '"/><circle cx="38" cy="57" r="2.6" fill="' + B.c2 + '"/></pattern>'; body += '<rect width="' + w + '" height="' + h + '" fill="url(#bgp)"/>'; }
+      if (B.kind === "grid") { defs = '<pattern id="bgp" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M0 0H60M0 0V60" fill="none" stroke="' + B.c2 + '" stroke-opacity=".5" stroke-width="1"/></pattern>'; body += '<rect width="' + w + '" height="' + h + '" fill="url(#bgp)"/>'; } }
+    return { defs: defs, body: body };
+  }
+  var SVG_BLEND = { multiply: 1, screen: 1, overlay: 1, darken: 1, lighten: 1, "color-dodge": 1, "color-burn": 1, "hard-light": 1, "soft-light": 1, difference: 1, exclusion: 1 };
+  function buildSVG(transparent) {
+    var defs = "", body = "", uid = 0, t = TNOW, notes = 0;
+    if (!transparent) { var b = svgBg(); defs += b.defs; body += b.body; }
+    EXPORTING = true;
+    try {
+      DOC.layers.forEach(function (L) {
+        if (!L.vis) return; var tt = t - L.start; if (tt < 0 || tt > L.dur) return; var mo = layerMods(L, tt); if (mo.a <= 0) return; uid++;
+        var tf = "translate(" + f1(L.x + mo.dx) + " " + f1(L.y + mo.dy) + ") rotate(" + f1(L.rot + mo.r * 180 / Math.PI) + ") scale(" + (L.sc * mo.s).toFixed(4) + ")", op = L.op * mo.a, st = (op < 1 ? ' opacity="' + op.toFixed(3) + '"' : "") + (SVG_BLEND[L.blend] ? ' style="mix-blend-mode:' + L.blend + '"' : ""), inner = "";
+        if (L.type === "icon") { var o = ICONS[L.icon] || ICONS.star, s = L.w; inner = '<g transform="translate(' + f1(-s / 2) + " " + f1(-s / 2) + ") scale(" + (s / 24).toFixed(4) + ')" fill="' + L.color + '" stroke="' + (o.s ? L.color : "none") + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + o.d + '"' + (o.eo ? ' fill-rule="evenodd"' : "") + "/>" + (o.s ? '<path d="' + o.s + '" fill="none"/>' : "") + "</g>"; }
+        else if (L.type === "path") { var pr = L.anim === "none" ? 1 : clamp01(tt / Math.max(0.1, L.adur)), len = pathLen(L.pts) * 1.04 + 4, dash = ""; if (L.anim === "draw") dash = ' stroke-dasharray="' + f1(len * easeOut(pr)) + " " + f1(len + 10) + '"'; if (L.anim === "fade") st += ""; inner = '<path d="' + pathD(L.pts) + '" fill="none" stroke="' + L.color + '" stroke-width="' + L.lw + '" stroke-linecap="round" stroke-linejoin="round"' + dash + (L.anim === "fade" ? ' opacity="' + pr.toFixed(3) + '"' : "") + "/>"; }
+        else if (L.type === "logo") { var r = svgLogo(L, tt, uid); defs += r.defs; inner = r.body; }
+        else if (L.type === "styled") { var c = renderStyled(L, tt, "x", 2); if (c) { notes++; inner = '<image href="' + c.toDataURL("image/png") + '" x="' + f1(-L.w / 2) + '" y="' + f1(-L.h / 2) + '" width="' + L.w + '" height="' + L.h + '"/>'; } }
+        if (inner) body += '<g transform="' + tf + '"' + st + ">" + inner + "</g>";
+      });
+    } finally { EXPORTING = false; clearExportCache(); touch(); }
+    return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + DOC.w + " " + DOC.h + '" width="' + DOC.w + '" height="' + DOC.h + '"><title>Fidel editor design</title>' + (defs ? "<defs>" + defs + "</defs>" : "") + body + "</svg>", raster: notes };
+  }
+  function syncExport() { var f = $("xfmt").value; $("xsz").hidden = f === "json" || f === "svg"; $("xhint").textContent = f === "png" ? "The current frame (the playhead position) with the background." : f === "pngt" ? "The current frame without the background, for placing over other designs." : f === "svg" ? "Vector file of the current frame. Icons, drawings and letters become real shapes you can edit in Figma or Illustrator; letters are traced outlines, not live text. Effects such as Fire or Neon are included as an embedded image." : f === "video" ? "Records the whole timeline in real time as MP4 or WebM. Complex styles can look choppy if your device is slow; use Half size then." : "Saves everything so you can open it again later. Your work is also saved in this browser automatically."; }
   function bindExport() {
     $("xopen").addEventListener("click", function () { PLAYING = false; updPlay(); $("xp").hidden = false; xmsg(""); syncExport(); $("xclose").focus(); });
     $("xclose").addEventListener("click", function () { if (!EXPORTING) $("xp").hidden = true; });
@@ -296,6 +431,7 @@
         var job;
         try {
           if (f === "json") job = Promise.resolve({ blob: new Blob([ser()], { type: "application/json" }), name: "fidel-project.json" });
+          else if (f === "svg") { var rs = buildSVG(false); job = Promise.resolve({ blob: new Blob([rs.svg], { type: "image/svg+xml" }), name: "fidel-design.svg" }); }
           else if (f === "video") job = recordVideo(sc).then(function (r) { return { blob: r.blob, name: "fidel-video." + r.ext }; });
           else { var c = renderPNG(sc, f === "pngt"); job = new Promise(function (res) { c.toBlob(function (b) { res({ blob: b, name: f === "pngt" ? "fidel-transparent.png" : "fidel-design.png" }); }, "image/png"); }); }
         } catch (e) { job = Promise.reject(e); }
