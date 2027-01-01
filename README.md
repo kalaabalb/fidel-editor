@@ -2,7 +2,7 @@
 
 A layer-based editor for Ge'ez (Ethiopic) lettering, for people who make logos, posters and short animations with Amharic text. It runs in the browser with no server, no account and no network access (apart from loading fonts).
 
-Status: early (v0.1). It works, but it is not finished. See "What is missing" below.
+Status: beta (v0.2). It works and is tested in a desktop and a phone browser, but it is not finished. See "What is missing" below.
 
 ## What it does
 
