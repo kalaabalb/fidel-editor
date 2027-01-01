@@ -17,6 +17,16 @@ Status: beta (v0.2). It works and is tested in a desktop and a phone browser, bu
 - Type in Latin letters ("selam") or Fidel; Latin is converted with the strict transliteration scheme from [fidelkit](https://github.com/kalaabalb/fidelkit).
 - Undo and redo, autosave in the browser, keyboard shortcuts, phone layout.
 
+## Screenshots
+
+Real renders from the tool (made in a headless browser without web fonts, so typefaces fall back to a system Ethiopic font).
+
+![The six built-in templates](docs/templates.png)
+
+![Desktop layout](docs/editor-desktop.png)
+
+<img src="docs/editor-phone.png" alt="Phone layout" width="280">
+
 ## Run it
 
 ```bash
