@@ -64,7 +64,7 @@
   }
   function mkLogo(wd) {
     var L = mkBase("logo", "Logo text"); L.word = wd || "selam"; L.font = "sansb"; L.color = "#ffffff"; L.size = Math.round(DOC.w * 0.24); L.track = 0; L.stretch = 1; L.outline = 0; L.outlineColor = "#000000"; L.strokeOnly = false;
-    L.fall = -1; L.repl = -1; L.replIcon = "ring"; L.carve = -1; L.carveIcon = "heart"; L.carveSize = 0.45; L.perch = -1; L.perchIcon = "crown"; L.perchSize = 0.5; L.perchDx = 0; L.perchDy = 0; L.iconColor = ""; L.slice = false; L.sliceY = 0.5; L.sliceDx = 0.07; L.arc = 0; L.wave = 0; L.ext = 0; L.extColor = "#000000"; L.anim = "drop"; L.adur = 1.4; relayout(L); return L;
+    L.fall = -1; L.repl = -1; L.replIcon = "ring"; L.carve = -1; L.carveIcon = "heart"; L.carveSize = 0.45; L.perch = -1; L.perchIcon = "crown"; L.perchSize = 0.5; L.perchDx = 0; L.perchDy = 0; L.iconColor = ""; L.slice = false; L.sliceY = 0.5; L.sliceDx = 0.07; L.arc = 0; L.wave = 0; L.ext = 0; L.extColor = "#000000"; L.block = false; L.blockColor = "#e8b339"; L.blockPad = 0.08; L.grad = false; L.color2 = "#ff4d6d"; L.anim = "drop"; L.adur = 1.4; relayout(L); return L;
   }
   function mkIcon(k) { var L = mkBase("icon", ICONS[k].n); L.icon = k; L.color = "#ffffff"; L.w = L.h = Math.round(DOC.w * 0.26); L.anim = "pop"; L.adur = 0.8; return L; }
 
@@ -134,11 +134,12 @@
       if (po.a <= 0 || po.s <= 0) continue;
       work.save(); work.globalAlpha *= po.a; work.translate(cx + dx, cy + dy); work.rotate(rot);
       if (i === L.repl) { drawIcon(work, L.replIcon, 0, 0, size * 0.95 * po.s, icol); work.restore(); continue; }
+      if (L.block) { var bw0 = G.ws[i] + size * L.blockPad * 2, bh0 = size * (1.05 + L.blockPad); work.fillStyle = L.blockColor; work.beginPath(); if (work.roundRect) work.roundRect(-bw0 / 2, -bh0 / 2, bw0, bh0, size * 0.14); else work.rect(-bw0 / 2, -bh0 / 2, bw0, bh0); work.fill(); }
       work.scale(po.s * sx, po.s * L.stretch); if (skew) work.transform(1, 0, -skew, 1, 0, 0);
       work.font = (T.w || 800) + " " + size + "px " + (T.fam || FAM_SANS); work.textAlign = "center"; work.textBaseline = "middle"; work.lineJoin = "round";
       if (L.ext > 0 && !L.strokeOnly) { work.fillStyle = L.extColor; for (var e = L.ext; e >= 1; e -= 1) work.fillText(G.chars[i], e * 0.7, e * 0.7); }
       if (L.outline > 0 || L.strokeOnly) { work.strokeStyle = L.strokeOnly ? L.color : L.outlineColor; work.lineWidth = Math.max(1, L.strokeOnly ? Math.max(2, L.outline || 5) : L.outline * 2); work.strokeText(G.chars[i], 0, 0); }
-      if (!L.strokeOnly) { work.fillStyle = L.color; work.fillText(G.chars[i], 0, 0); }
+      if (!L.strokeOnly) { if (L.grad) { var gg = work.createLinearGradient(0, -size * 0.5, 0, size * 0.5); gg.addColorStop(0, L.color); gg.addColorStop(1, L.color2 || L.color); work.fillStyle = gg; } else work.fillStyle = L.color; work.fillText(G.chars[i], 0, 0); }
       work.restore();
     }
     if (L.carve >= 0 && L.carve < n && p >= 0.55) { work.save(); work.globalCompositeOperation = "destination-out"; var cp = glyphPlace(L, G, L.carve); work.translate(G.xs[L.carve] + cp.dx, cp.dy); work.rotate(cp.rot); drawIcon(work, L.carveIcon, 0, size * 0.02, size * L.carveSize, "#000"); work.restore(); }

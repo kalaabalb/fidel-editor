@@ -10,6 +10,7 @@ Status: early (v0.1). It works, but it is not finished. See "What is missing" be
 - **22 live-drawn art styles** for styled text (cross-stitch, mosaic, henna, quill, gold, linocut, neon, stained glass, LED, pop art, graffiti, watercolor, blueprint, chalk, carved stone, wood-burning, sand, fire, frost, stardust, pixel, matrix). Each has color sets, some have techniques, and all take a typeface. The lettering is drawn stroke by stroke by a pen, brush or tool.
 - **Concept effects on logo text:** make a letter fall, replace a letter with an icon, carve an icon out of a letter, put an object on a letter, slice the word. 19 built-in icons.
 - **Timeline:** drag and resize each layer's bar, scrub, loop, set the length. Text animations: drop, pop, rise, slide, typewriter, spin, fade.
+- **Logo text styling:** gradient fill and a colored block behind each letter (also in SVG export).
 - **Draw tool:** freehand strokes become path layers that draw themselves on the timeline.
 - **Word ideas and versions:** ideas for some common words (for example buna gets a cup), plus a "Show 3 versions" panel (A, B, C). Curve, wave and 3D depth for logo text.
 - **Export:** SVG (current frame), PNG, PNG with a transparent background, video (MP4 or WebM, recorded in real time), and a project file you can open again.

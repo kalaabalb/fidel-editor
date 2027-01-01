@@ -195,6 +195,9 @@
       el.appendChild(fld("Curve", inRange(function () { return L.arc; }, function (v) { L.arc = v; }, -1, 1, 0.01)));
       el.appendChild(fld("Wave", inRange(function () { return L.wave; }, function (v) { L.wave = v; }, 0, 1, 0.01)));
       el.appendChild(fld("3D depth", inRange(function () { return L.ext; }, function (v) { L.ext = v; }, 0, 40, 1))); el.appendChild(fld("Depth color", inColor(function () { return L.extColor; }, function (v) { L.extColor = v; })));
+      sub(el, "Style");
+      el.appendChild(fld("Gradient fill", inCheck(function () { return L.grad; }, function (v) { L.grad = v; }))); el.appendChild(fld("Second color", inColor(function () { return L.color2 || "#ff4d6d"; }, function (v) { L.color2 = v; })));
+      el.appendChild(fld("Block behind", inCheck(function () { return L.block; }, function (v) { L.block = v; }))); el.appendChild(fld("Block color", inColor(function () { return L.blockColor; }, function (v) { L.blockColor = v; })));
       sub(el, "Ideas"); ideasUI(el, L);
       sub(el, "Animation"); el.appendChild(fld("In", inSel(ANIMS_LOGO, function () { return L.anim; }, function (v) { L.anim = v; })));
       el.appendChild(fld("Speed (s)", inRange(function () { return L.adur; }, function (v) { L.adur = v; }, 0.3, 6, 0.1)));
@@ -364,21 +367,24 @@
   }
   function xe(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
   function svgLogo(L, tt, uid) {
-    var G = logoGlyphs(L), n = G.chars.length, p = L.anim === "none" ? 1 : clamp01(tt / Math.max(0.1, L.adur)), size = L.size, T = G.T, skew = T.skew || 0, sx = T.sx || 1, icol = L.iconColor || L.color, i, body = "", defs = "", q;
+    var G = logoGlyphs(L), n = G.chars.length, p = L.anim === "none" ? 1 : clamp01(tt / Math.max(0.1, L.adur)), size = L.size, T = G.T, skew = T.skew || 0, sx = T.sx || 1, icol = L.iconColor || L.color, i, body = "", defs = "", defs0 = "", q;
     function ic(k, cx, cy, s, col, extra) { var o = ICONS[k] || ICONS.star; return '<g transform="translate(' + f1(cx - s / 2) + " " + f1(cy - s / 2) + ") scale(" + (s / 24).toFixed(4) + ')"' + (extra || "") + ' fill="' + col + '" stroke="' + (o.s ? col : "none") + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + o.d + '"' + (o.eo ? ' fill-rule="evenodd"' : "") + "/>" + (o.s ? '<path d="' + o.s + '" fill="none"/>' : "") + "</g>"; }
     for (i = 0; i < n; i++) {
       if (G.chars[i] === " ") continue; q = stag(p, i, n); var po = pose(L.anim, q, size), gp = glyphPlace(L, G, i); if (po.a <= 0 || po.s <= 0) continue;
       var tr = "translate(" + f1(G.xs[i] + po.dx + gp.dx) + " " + f1(po.dy + gp.dy) + ") rotate(" + f1((po.r + gp.rot) * 180 / Math.PI) + ")", op = po.a < 1 ? ' opacity="' + po.a.toFixed(3) + '"' : "";
       if (i === L.repl) { body += '<g transform="' + tr + '"' + op + ">" + ic(L.replIcon, 0, 0, size * 0.95 * po.s, icol) + "</g>"; continue; }
-      var d = glyphOutline(G.chars[i], T, size), mt = "scale(" + f1(po.s * sx) + " " + f1(po.s * L.stretch) + ")" + (skew ? " matrix(1 0 " + (-skew) + " 1 0 0)" : ""), g2 = "";
+      var d = glyphOutline(G.chars[i], T, size), blk = "";
+      if (L.block) { var bw0 = G.ws[i] + size * L.blockPad * 2, bh0 = size * (1.05 + L.blockPad); blk = '<rect x="' + f1(-bw0 / 2) + '" y="' + f1(-bh0 / 2) + '" width="' + f1(bw0) + '" height="' + f1(bh0) + '" rx="' + f1(size * 0.14) + '" fill="' + L.blockColor + '"/>'; }
+      var fillv = L.color; if (L.grad) { defs0 += '<linearGradient id="lg' + uid + "_" + i + '" gradientUnits="userSpaceOnUse" x1="0" y1="' + f1(-size * 0.5) + '" x2="0" y2="' + f1(size * 0.5) + '"><stop offset="0" stop-color="' + L.color + '"/><stop offset="1" stop-color="' + (L.color2 || L.color) + '"/></linearGradient>'; fillv = "url(#lg" + uid + "_" + i + ")"; }
+      var mt = "scale(" + f1(po.s * sx) + " " + f1(po.s * L.stretch) + ")" + (skew ? " matrix(1 0 " + (-skew) + " 1 0 0)" : ""), g2 = "";
       if (L.ext > 0 && !L.strokeOnly) for (var e = L.ext; e >= 1; e -= 2) g2 += '<path d="' + d + '" transform="translate(' + f1(e * 0.7) + " " + f1(e * 0.7) + ')" fill="' + L.extColor + '"/>';
       if (L.strokeOnly) g2 += '<path d="' + d + '" fill="none" stroke="' + L.color + '" stroke-width="' + Math.max(2, L.outline || 5) + '" stroke-linejoin="round"/>';
-      else g2 += '<path d="' + d + '" fill="' + L.color + '"' + (L.outline > 0 ? ' stroke="' + L.outlineColor + '" stroke-width="' + L.outline * 2 + '" stroke-linejoin="round" paint-order="stroke"' : "") + "/>";
-      body += '<g transform="' + tr + " " + mt + '"' + op + ">" + g2 + "</g>";
+      else g2 += '<path d="' + d + '" fill="' + fillv + '"' + (L.outline > 0 ? ' stroke="' + L.outlineColor + '" stroke-width="' + L.outline * 2 + '" stroke-linejoin="round" paint-order="stroke"' : "") + "/>";
+      body += '<g transform="' + tr + '"' + op + ">" + blk + '<g transform="' + mt + '">' + g2 + "</g></g>";
     }
     for (i = 0; i < n; i++) if (i === L.perch) { q = stag(p, i, n); var po2 = pose(L.anim, q, size), s2 = size * L.perchSize; if (po2.a <= 0) break; var pp = glyphPlace(L, G, i);
       body += '<g transform="translate(' + f1(G.xs[i] + pp.dx + po2.dx) + " " + f1(pp.dy + po2.dy) + ") rotate(" + f1(pp.rot * 180 / Math.PI) + ')"' + (po2.a < 1 ? ' opacity="' + po2.a.toFixed(3) + '"' : "") + ">" + ic(L.perchIcon, L.perchDx * size, -size * 0.4 - s2 * 0.42 + L.perchDy * size, s2 * Math.max(0.01, po2.s), icol) + "</g>"; }
-    var out;
+    defs += defs0; var out;
     if (L.carve >= 0 && L.carve < n && p >= 0.55) {
       var cp = glyphPlace(L, G, L.carve), big = L.w + size * 2, bh = L.h + size * 2;
       defs += '<mask id="cv' + uid + '" maskUnits="userSpaceOnUse" x="' + f1(-big / 2) + '" y="' + f1(-bh / 2) + '" width="' + f1(big) + '" height="' + f1(bh) + '"><rect x="' + f1(-big / 2) + '" y="' + f1(-bh / 2) + '" width="' + f1(big) + '" height="' + f1(bh) + '" fill="#fff"/><g transform="translate(' + f1(G.xs[L.carve] + cp.dx) + " " + f1(cp.dy) + ") rotate(" + f1(cp.rot * 180 / Math.PI) + ')">' + ic(L.carveIcon, 0, size * 0.02, size * L.carveSize, "#000") + "</g></mask>";
