@@ -27,7 +27,7 @@ Open `dist/index.html` in a browser. There are no dependencies.
 ## What is missing (honest list)
 
 - SVG export traces letters into outlines (not live text), and art styles such as Fire or Neon go in as an embedded image.
-- Word ideas exist for only about 18 words; the rest get generic effects.
+- Word ideas exist for only about 38 words; the rest get generic effects.
 - Video is recorded in real time, so very heavy styles can look choppy on slow devices.
 - Styled text cut-outs work by removing the style's own background; Pop art cannot be cut out.
 - Fonts come from Google Fonts. Offline, the browser falls back to whatever Ethiopic font the device has.
